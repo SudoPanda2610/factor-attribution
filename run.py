@@ -34,10 +34,10 @@ def run(window=252):
  f=french(URL,'factors.zip').join(momentum(),how='inner').dropna(); f=f/100
  # a real traded proxy; its return is independent of the factors in the fit window
  # The smallest-size portfolio is a separate real return series, not a factor input.
- df=f.join(size_portfolio(),how='inner').dropna(); y=df.portfolio-df.RF; X=sm.add_constant(df[['Mkt-RF','SMB','HML','RMW','CMA','Mom']]); split=int(len(df)*.7); rows=[]
+ df=f.join(size_portfolio(),how='inner').dropna(); y=df.portfolio-df.RF; factors=['Mkt-RF','SMB','HML','RMW','CMA','Mom']; X=sm.add_constant(df[factors]); split=int(len(df)*.7); rows=[]; exposure_sum=np.zeros(len(factors))
  for end in range(split,min(len(df),split+1000)):
-  lo=max(0,end-window); fit=sm.OLS(y.iloc[lo:end],X.iloc[lo:end]).fit(); pred=float(X.iloc[end]@fit.params); contrib=(X.iloc[end]*fit.params).to_dict(); contrib['realized']=float(y.iloc[end]); contrib['residual']=float(y.iloc[end]-pred); contrib['date']=str(df.index[end].date()); rows.append(contrib)
- out=pd.DataFrame(rows); return {'n':len(df),'train':split,'holdout':len(out),'mean_abs_residual':float(out.residual.abs().mean()),'exposure_mean':{k:float(out[k].mean()) for k in ['Mkt-RF','SMB','HML','RMW','CMA','Mom']},'reconciliation_max_error':float(np.max(np.abs(out.realized-(out[['const','Mkt-RF','SMB','HML','RMW','CMA','Mom','residual']].sum(axis=1))))),'rows':rows[:3]}
+  lo=max(0,end-window); fit=sm.OLS(y.iloc[lo:end],X.iloc[lo:end]).fit(); exposure_sum+=fit.params[factors].to_numpy(); pred=float(X.iloc[end]@fit.params); contrib=(X.iloc[end]*fit.params).to_dict(); contrib['realized']=float(y.iloc[end]); contrib['residual']=float(y.iloc[end]-pred); contrib['date']=str(df.index[end].date()); rows.append(contrib)
+ out=pd.DataFrame(rows); return {'n':len(df),'train':split,'holdout':len(out),'mean_abs_residual':float(out.residual.abs().mean()),'exposure_mean':dict(zip(factors,(exposure_sum/len(out)).tolist())),'contribution_mean':{k:float(out[k].mean()) for k in factors},'reconciliation_max_error':float(np.max(np.abs(out.realized-(out[['const']+factors+['residual']].sum(axis=1))))),'rows':rows[:3]}
 def main():
  ap=argparse.ArgumentParser(); ap.add_argument('--window',type=int,default=252); a=ap.parse_args(); r=run(a.window); (ROOT/'results').mkdir(exist_ok=True); (ROOT/'results/report.json').write_text(json.dumps(r,indent=2)); print(json.dumps(r,indent=2))
 if __name__=='__main__':main()
